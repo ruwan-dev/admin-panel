@@ -2,31 +2,50 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter/foundation.dart'; // Added for kIsWeb
+import 'package:flutter/foundation.dart';
 import 'firebase_options.dart';
 import 'theme/app_theme.dart';
-import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
 import 'providers/quiz_provider.dart';
 import 'utils/gemini_loader.dart';
 
 void main() async {
-  // Ensure Flutter is ready
+  // Flutter Engine එක initialize කිරීම
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    // Initialize Firebase before running the app
+    // 1. ප්‍රධාන GK App එක (Default App) Initialize කිරීම
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    debugPrint("✅ Default Firebase App Initialized");
 
-    // If on web, handle potential persistence issues in Incognito
+    // 2. පෞද්ගලික Finance App එක (Secondary App) Initialize කිරීම
+    // මම මෙතන check එකක් දැම්මා දැනටමත් initialize වෙලාද කියලා බලන්න (Errors වැළැක්වීමට)
+    try {
+      Firebase.app('FinanceProject');
+      debugPrint("ℹ️ Finance Project already initialized");
+    } catch (e) {
+      await Firebase.initializeApp(
+        name: 'FinanceProject',
+        options: const FirebaseOptions(
+          apiKey: "AIzaSyCuBoHNIg4CSPOzmMTZE3dGz-u19qj9P-g",
+          appId: "1:1004801540544:android:a311850f6df416b02e0825",
+          messagingSenderId: "1004801540544",
+          projectId: "my-financial-a528e",
+          storageBucket: "my-financial-a528e.firebasestorage.app",
+          authDomain: "my-financial-a528e.firebaseapp.com",
+        ),
+      );
+      debugPrint("✅ Finance Project Initialized Successfully");
+    }
+
     if (kIsWeb) {
       await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
     }
   } catch (e) {
-    debugPrint("Firebase initialization error: $e");
-    // We continue to runApp so the user might see an error UI instead of a hang
+    debugPrint("❌ Firebase initialization error: $e");
   }
 
   runApp(const MyApp());
@@ -42,7 +61,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => QuizProvider()),
       ],
       child: MaterialApp(
-        title: 'SL Exam Guide',
+        title: 'AstroQuiz & Finance',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.darkTheme,
         home: const AuthWrapper(),
@@ -51,6 +70,7 @@ class MyApp extends StatelessWidget {
   }
 }
 
+// Background gradient එක පෙන්වන Wrapper එක
 class MainBackgroundWrapper extends StatelessWidget {
   final Widget child;
   const MainBackgroundWrapper({super.key, required this.child});
@@ -75,6 +95,7 @@ class MainBackgroundWrapper extends StatelessWidget {
   }
 }
 
+// Auth status එක බලලා අදාළ screen එක පෙන්වන Wrapper එක
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
 
@@ -83,7 +104,6 @@ class AuthWrapper extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-        // If connection is still waiting, show loader
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const MainBackgroundWrapper(
             child: Scaffold(
@@ -95,12 +115,10 @@ class AuthWrapper extends StatelessWidget {
           );
         }
         
-        // If logged in, go to Home
         if (snapshot.hasData && snapshot.data != null) {
           return const MainBackgroundWrapper(child: HomeScreen());
         }
         
-        // Otherwise, show Login
         return const MainBackgroundWrapper(child: LoginScreen());
       },
     );

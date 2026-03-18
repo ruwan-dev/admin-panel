@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1004801540544",
+    "project_id": "my-financial-a528e",
+    "storage_bucket": "my-financial-a528e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1004801540544:android:a311850f6df416b02e0825",
+        "android_client_info": {
+          "package_name": "com.ruwan.finance_tracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCuBoHNIg4CSPOzmMTZE3dGz-u19qj9P-g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
