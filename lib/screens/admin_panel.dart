@@ -28,6 +28,32 @@ class _AdminPanelState extends State<AdminPanel> {
   final List<TextEditingController> _optionControllers = List.generate(4, (_) => TextEditingController());
   final TextEditingController _explanationController = TextEditingController();
   final TextEditingController _imageUrlController = TextEditingController();
+  final TextEditingController _userSearchController = TextEditingController();
+  String _userSearchQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _userSearchController.addListener(() {
+      setState(() {
+        _userSearchQuery = _userSearchController.text.toLowerCase();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _catNameController.dispose();
+    _catIdController.dispose();
+    _paperIdController.dispose();
+    _paperTitleController.dispose();
+    _questionController.dispose();
+    for (var c in _optionControllers) { c.dispose(); }
+    _explanationController.dispose();
+    _imageUrlController.dispose();
+    _userSearchController.dispose();
+    super.dispose();
+  }
   
   // --- SELECTION STATE ---
   String _selectedIconKey = 'star';
@@ -131,6 +157,52 @@ class _AdminPanelState extends State<AdminPanel> {
     }
   }
 
+  void _showUserInfoDialog(Map<String, dynamic> userData) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text("User Metadata", style: TextStyle(color: Colors.cyanAccent)),
+          content: Container(
+            width: double.maxFinite,
+            constraints: const BoxConstraints(maxHeight: 400),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: userData.keys.length,
+              itemBuilder: (context, index) {
+                String key = userData.keys.elementAt(index);
+                dynamic value = userData[key];
+                
+                String displayValue = value.toString();
+                if (value is Timestamp) {
+                  displayValue = value.toDate().toString();
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8.0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text("$key: ", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white70)),
+                      Expanded(child: Text(displayValue, style: const TextStyle(color: Colors.white))),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Close", style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
@@ -189,68 +261,153 @@ class _AdminPanelState extends State<AdminPanel> {
 
   Widget _buildManageUsersTab() {
     return _buildGlassCard("App Users Access", Colors.yellowAccent, [
+      TextField(
+        controller: _userSearchController,
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(
+          hintText: "Search users by name or email...",
+          hintStyle: const TextStyle(color: Colors.white38),
+          prefixIcon: const Icon(Icons.search, color: Colors.cyanAccent),
+          filled: true,
+          fillColor: Colors.white.withOpacity(0.05),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(15), 
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+      const SizedBox(height: 20),
       StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance.collection('users').orderBy('totalScore', descending: true).snapshots(),
         builder: (context, snap) {
           if (!snap.hasData) return const LinearProgressIndicator();
-          return ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: snap.data!.docs.length,
-            itemBuilder: (context, i) {
-              var data = snap.data!.docs[i].data() as Map<String, dynamic>;
-              bool deact = data['isDeactivated'] ?? false;
-              bool isPremium = data['isPremium'] ?? false;
-              String email = data['email'] ?? 'No Email';
-              String name = data['name'] ?? email.split('@')[0];
+          
+          var docs = snap.data!.docs;
+          if (_userSearchQuery.isNotEmpty) {
+            docs = docs.where((doc) {
+              var data = doc.data() as Map<String, dynamic>;
+              String email = (data['email'] ?? '').toString().toLowerCase();
+              String name = (data['name'] ?? '').toString().toLowerCase();
+              return email.contains(_userSearchQuery) || name.contains(_userSearchQuery);
+            }).toList();
+          }
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(
-                  color: deact ? Colors.redAccent.withOpacity(0.05) : Colors.white.withOpacity(0.02),
-                  borderRadius: BorderRadius.circular(15),
-                  border: isPremium ? Border.all(color: Colors.amber.withOpacity(0.5), width: 1) : null,
-                ),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: deact 
-                        ? Colors.redAccent.withOpacity(0.2) 
-                        : (isPremium ? Colors.amber.withOpacity(0.2) : Colors.blueAccent.withOpacity(0.2)),
-                    child: isPremium && !deact
-                        ? const Icon(Icons.star, color: Colors.amber, size: 20)
-                        : Text(name[0].toUpperCase(), style: const TextStyle(color: Colors.white)),
-                  ),
-                  title: Text(email, style: TextStyle(color: deact ? Colors.white24 : Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
-                  subtitle: Text(deact 
-                      ? "Blocked • $name" 
-                      : "Active${isPremium ? ' • Premium' : ''} • $name • ${data['totalScore'] ?? 0} XP", 
-                    style: TextStyle(color: deact ? Colors.redAccent : (isPremium ? Colors.amber : Colors.cyanAccent), fontSize: 11)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: Icon(
-                          isPremium ? Icons.star : Icons.star_border,
-                          color: isPremium ? Colors.amber : Colors.white38,
-                          size: 26,
+          if (docs.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(child: Text("No users found", style: TextStyle(color: Colors.white54))),
+            );
+          }
+
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingTextStyle: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold),
+              dataTextStyle: const TextStyle(color: Colors.white),
+              columns: const [
+                DataColumn(label: Text('User')),
+                DataColumn(label: Text('Email')),
+                DataColumn(label: Text('Device')),
+                DataColumn(label: Text('XP')),
+                DataColumn(label: Text('Status')),
+                DataColumn(label: Text('Premium')),
+                DataColumn(label: Text('Actions')),
+              ],
+              rows: docs.map((doc) {
+                var data = doc.data() as Map<String, dynamic>;
+                bool deact = data['isDeactivated'] ?? false;
+                bool isPremium = data['isPremium'] ?? false;
+                String email = data['email'] ?? 'No Email';
+                String name = data['name'] ?? email.split('@')[0];
+
+                // --- Parsing Device/Platform ---
+                String rawDevice = (data['platform'] ?? data['device'] ?? data['os'] ?? data['loginDevice'] ?? 'Unknown').toString().toLowerCase();
+                IconData deviceIcon = Icons.device_unknown;
+                Color deviceColor = Colors.white38;
+                String deviceStr = "Unknown";
+                
+                if (rawDevice.contains('android')) {
+                  deviceIcon = Icons.android;
+                  deviceColor = Colors.greenAccent;
+                  deviceStr = "Android";
+                } else if (rawDevice.contains('ios') || rawDevice.contains('iphone') || rawDevice.contains('ipad')) {
+                  deviceIcon = Icons.apple;
+                  deviceColor = Colors.white;
+                  deviceStr = "iOS";
+                } else if (rawDevice.contains('web') || rawDevice.contains('chrome') || rawDevice.contains('safari')) {
+                  deviceIcon = Icons.language;
+                  deviceColor = Colors.blueAccent;
+                  deviceStr = "Web";
+                } else if (rawDevice.contains('mac')) {
+                  deviceIcon = Icons.laptop_mac;
+                  deviceColor = Colors.white70;
+                  deviceStr = "MacOS";
+                } else if (rawDevice.contains('win')) {
+                  deviceIcon = Icons.window;
+                  deviceColor = Colors.blue;
+                  deviceStr = "Windows";
+                } else if (rawDevice != 'unknown') {
+                  // Fallback to capitalize the raw string if we recognize it's not absolutely unknown but doesn't match above
+                  deviceStr = rawDevice.substring(0, 1).toUpperCase() + rawDevice.substring(1);
+                  deviceIcon = Icons.developer_board;
+                  deviceColor = Colors.orangeAccent;
+                }
+
+                return DataRow(
+                  color: MaterialStateProperty.resolveWith<Color?>((Set<MaterialState> states) {
+                    if (deact) return Colors.redAccent.withOpacity(0.05);
+                    return Colors.white.withOpacity(0.02);
+                  }),
+                  cells: [
+                    DataCell(Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 16,
+                          backgroundColor: deact ? Colors.redAccent.withOpacity(0.2) : (isPremium ? Colors.amber.withOpacity(0.2) : Colors.blueAccent.withOpacity(0.2)),
+                          child: isPremium && !deact
+                              ? const Icon(Icons.star, color: Colors.amber, size: 16)
+                              : Text(name.isNotEmpty ? name[0].toUpperCase() : '?', style: const TextStyle(color: Colors.white, fontSize: 12)),
                         ),
-                        tooltip: isPremium ? "Remove Premium" : "Make Premium",
-                        onPressed: () => _updateUserPremiumStatus(snap.data!.docs[i].id, !isPremium),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          deact ? Icons.block : Icons.check_circle,
-                          color: deact ? Colors.redAccent : Colors.cyanAccent,
-                          size: 24,
+                        const SizedBox(width: 10),
+                        Text(name, style: TextStyle(color: deact ? Colors.white24 : Colors.cyanAccent)),
+                      ],
+                    )),
+                    DataCell(Text(email, style: TextStyle(color: deact ? Colors.white24 : Colors.white))),
+                    DataCell(Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(deviceIcon, color: deviceColor, size: 16),
+                        const SizedBox(width: 6),
+                        Text(deviceStr, style: TextStyle(color: deviceColor, fontSize: 13)),
+                      ],
+                    )),
+                    DataCell(Text('${data['totalScore'] ?? 0} XP', style: TextStyle(color: isPremium ? Colors.amber : Colors.white))),
+                    DataCell(Text(deact ? "Blocked" : "Active", style: TextStyle(color: deact ? Colors.redAccent : Colors.cyanAccent))),
+                    DataCell(Icon(isPremium ? Icons.check_circle : Icons.cancel, color: isPremium ? Colors.amber : Colors.white38, size: 20)),
+                    DataCell(Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.info_outline, color: Colors.blueAccent, size: 22),
+                          tooltip: "View Meta Data",
+                          onPressed: () => _showUserInfoDialog(data),
                         ),
-                        tooltip: deact ? "Unblock User" : "Block User",
-                        onPressed: () => _updateUserStatus(snap.data!.docs[i].id, !deact),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+                        IconButton(
+                          icon: Icon(isPremium ? Icons.star : Icons.star_border, color: isPremium ? Colors.amber : Colors.white38, size: 22),
+                          tooltip: isPremium ? "Remove Premium" : "Make Premium",
+                          onPressed: () => _updateUserPremiumStatus(doc.id, !isPremium),
+                        ),
+                        IconButton(
+                          icon: Icon(deact ? Icons.block : Icons.check_circle, color: deact ? Colors.redAccent : Colors.cyanAccent, size: 22),
+                          tooltip: deact ? "Unblock User" : "Block User",
+                          onPressed: () => _updateUserStatus(doc.id, !deact),
+                        ),
+                      ],
+                    )),
+                  ],
+                );
+              }).toList(),
+            ),
           );
         },
       ),
